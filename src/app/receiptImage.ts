@@ -1,4 +1,5 @@
 import type { SettlementResult } from '../engine';
+import { dayGroups, isMultiDay, meetingDateLabel } from './days';
 import { dateLabel, num, roundLabel } from './format';
 import type { Meeting } from './model';
 import { avatarColor, avatarText, visibleAvatars } from './avatar';
@@ -115,9 +116,9 @@ export function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 /** 공유·저장할 때 쓸 파일 이름. 표 이미지는 이름에 '표'를 붙인다 */
-export function imageFileName(meeting: Meeting, kind: 'receipt' | 'table' = 'receipt'): string {
+export function imageFileName(meeting: Meeting, kind: 'receipt' | 'table' = 'receipt', day: string | null = null): string {
   const title = (meeting.title || '정산').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return `${title}${kind === 'table' ? ' 표' : ''} ${meeting.date}.png`;
+  return `${title}${kind === 'table' ? ' 표' : ''} ${day ?? meeting.date}.png`;
 }
 
 function layout(ctx: CanvasRenderingContext2D, meeting: Meeting, result: SettlementResult) {
@@ -211,14 +212,40 @@ function layout(ctx: CanvasRenderingContext2D, meeting: Meeting, result: Settlem
   gap(8);
   centered(meeting.title || '이름 없는 정산', font('display', 76), COLOR.ink, 90);
   gap(6);
-  centered(`${dateLabel(meeting.date)} · ${meeting.members.length}명`, font('body', 30), COLOR.muted, 44);
+  centered(`${meetingDateLabel(meeting)} · ${meeting.members.length}명`, font('body', 30), COLOR.muted, 44);
   gap(30);
   dashed();
   gap(26);
 
-  // ── 차수별 금액과 참석자 동그라미
-  meeting.rounds.forEach((r, i) => {
-    if (i > 0) gap(14);
+  // ── 차수별 금액과 참석자 동그라미. 며칠짜리면 날짜마다 소제목과 그날 합계
+  const multiDay = isMultiDay(meeting);
+  const ordered = dayGroups(meeting).flatMap((g, d) =>
+    g.rounds.map(({ round, index }, k) => ({ round, index, day: k === 0 ? { date: g.date, first: d === 0, rounds: g.rounds } : null })),
+  );
+  ordered.forEach(({ round: r, index: i, day }, n) => {
+    if (multiDay && day) {
+      if (!day.first) gap(22);
+      const label = dateLabel(day.date);
+      const subtotal = num(day.rounds.reduce((s, { index }) => s + (result.rounds[index]?.charged ?? 0), 0));
+      texts.push(label, subtotal);
+      list.push({
+        height: 48,
+        draw: (c, top) => {
+          c.fillStyle = '#eef3f0';
+          c.fillRect(LEFT - 12, top + 2, CONTENT + 24, 44);
+          c.font = font('body', 24, 700);
+          c.fillStyle = COLOR.muted;
+          c.textAlign = 'left';
+          c.fillText(label, LEFT, top + 24);
+          c.font = font('mono', 24, 500);
+          c.textAlign = 'right';
+          c.fillText(subtotal, RIGHT, top + 24);
+        },
+      });
+      gap(8);
+    } else if (n > 0) {
+      gap(14);
+    }
     row(roundLabel(r.name, i), num(result.rounds[i]?.charged ?? 0), { size: 32, height: 54 });
     if (r.discount) row('  할인·쿠폰', `−${num(r.discount)}`, { size: 26, height: 40, color: COLOR.muted });
     const ids = r.participants.map((p) => p.memberId);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { compute } from '../compute';
 import type { Meeting } from '../model';
+import { dateLabel } from '../format';
 import { imageFileName } from '../receiptImage';
 import { renderTableImage } from '../tableImage';
 import { Segmented, Sheet } from './controls';
@@ -14,6 +15,8 @@ interface Props {
   receipt: ReceiptImage;
   kind: ImageKind;
   onKind: (kind: ImageKind) => void;
+  /** 표에서 고른 날 (null이면 전체) */
+  tableDay: string | null;
   onClose: () => void;
   notify: (message: string) => void;
 }
@@ -24,8 +27,8 @@ const KINDS: { value: ImageKind; label: string }[] = [
 ];
 
 /** 영수증 또는 표 이미지를 미리 보여주고 공유·저장한다 */
-export function ImageSheet({ meeting, receipt, kind, onKind, onClose, notify }: Props) {
-  const table = useTableImage(meeting, kind === 'table');
+export function ImageSheet({ meeting, receipt, kind, onKind, tableDay, onClose, notify }: Props) {
+  const table = useTableImage(meeting, kind === 'table', tableDay);
   const image = kind === 'table' ? table : receipt;
   const ready = image && image !== 'failed' ? image : null;
   // 이미지가 준비된 뒤 버튼을 누르므로 바로 공유 창을 띄울 수 있다 (아이폰은 누른 직후에만 허락)
@@ -40,7 +43,11 @@ export function ImageSheet({ meeting, receipt, kind, onKind, onClose, notify }: 
   };
 
   return (
-    <Sheet title="이미지로 공유" subtitle={kind === 'table' ? '사람별·차수별로 따져 보는 표' : '단톡방에 올리기 좋은 영수증 한 장'} onClose={onClose}>
+    <Sheet
+      title="이미지로 공유"
+      subtitle={kind === 'table' ? (tableDay ? `${dateLabel(tableDay)} 차수만 모은 표` : '사람별·차수별로 따져 보는 표') : '단톡방에 올리기 좋은 영수증 한 장'}
+      onClose={onClose}
+    >
       <Segmented label="이미지 종류" value={kind} options={KINDS} onChange={onKind} />
       <div className={`image-preview ${kind === 'table' ? 'is-wide' : ''}`}>
         {ready ? (
@@ -69,7 +76,7 @@ export function ImageSheet({ meeting, receipt, kind, onKind, onClose, notify }: 
 }
 
 /** 표 이미지는 고를 때만 만든다 */
-function useTableImage(meeting: Meeting, enabled: boolean): ReceiptImage {
+function useTableImage(meeting: Meeting, enabled: boolean, day: string | null): ReceiptImage {
   const [image, setImage] = useState<ReceiptImage>(null);
 
   useEffect(() => {
@@ -79,11 +86,11 @@ function useTableImage(meeting: Meeting, enabled: boolean): ReceiptImage {
     let alive = true;
     let url: string | null = null;
     setImage(null);
-    renderTableImage(meeting, computed.result).then(
+    renderTableImage(meeting, computed.result, day).then(
       (blob) => {
         if (!alive) return;
         url = URL.createObjectURL(blob);
-        setImage({ file: new File([blob], imageFileName(meeting, 'table'), { type: 'image/png' }), url });
+        setImage({ file: new File([blob], imageFileName(meeting, 'table', day), { type: 'image/png' }), url });
       },
       () => alive && setImage('failed'),
     );
@@ -91,7 +98,7 @@ function useTableImage(meeting: Meeting, enabled: boolean): ReceiptImage {
       alive = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [meeting, enabled]);
+  }, [meeting, enabled, day]);
 
   return image;
 }

@@ -1,5 +1,6 @@
 import { compute } from '../compute';
-import { dateLabel, won } from '../format';
+import { meetingDateLabel } from '../days';
+import { won } from '../format';
 import type { Meeting } from '../model';
 
 interface Props {
@@ -58,7 +59,7 @@ function MeetingCard({ meeting, onOpen }: { meeting: Meeting; onOpen: () => void
           {meeting.title || '이름 없는 정산'}
         </span>
         <span className="meeting-card-meta">
-          {dateLabel(meeting.date)} · {meeting.members.length}명 · {meeting.rounds.length}차
+          {meetingDateLabel(meeting)} · {meeting.members.length}명 · {meeting.rounds.length}차
         </span>
       </span>
       <span className="meeting-card-side">

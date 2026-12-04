@@ -651,6 +651,97 @@ input::placeholder {
   min-width: 0;
 }
 
+/* ── 날짜별 ─────────────────────────────── */
+
+.day-filter {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 54px);
+  z-index: 4;
+  display: flex;
+  gap: 6px;
+  margin-inline: -16px;
+  padding: 8px 16px;
+  overflow-x: auto;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+  scrollbar-width: none;
+}
+
+.day-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 13px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.day-chip[aria-checked='true'] {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.day-chip-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.day-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding-top: 6px;
+  border-top: 2px solid var(--ink);
+}
+
+.day-head h2 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 400;
+}
+
+.day-sum {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.add-round {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.round-date {
+  flex-shrink: 0;
+  width: auto;
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 16px; /* 16px 미만이면 아이폰이 확대해 버림 */
+  color: var(--muted);
+  background: var(--paper);
+}
+
 .round {
   display: flex;
   flex-direction: column;
@@ -999,6 +1090,25 @@ input::placeholder {
   text-align: right;
 }
 
+.receipt-day {
+  margin-top: 6px;
+  padding: 6px 8px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--surface);
+  border-radius: 6px;
+}
+
+.receipt-day dd {
+  font-family: var(--font-mono);
+}
+
+.receipt-lines > .receipt-day:first-child {
+  margin-top: 0;
+}
+
 .receipt-round dt {
   display: flex;
   flex-direction: column;
@@ -1094,6 +1204,12 @@ input::placeholder {
   white-space: nowrap;
   vertical-align: top;
   border-bottom: 1px solid var(--line);
+}
+
+.breakdown-table .day-band th[scope='colgroup'] {
+  text-align: center;
+  color: var(--ink);
+  border-left: 1px solid var(--line);
 }
 
 .breakdown-table thead th {

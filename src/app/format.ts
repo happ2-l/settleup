@@ -54,3 +54,19 @@ export function dateLabel(date: string): string {
   const day = '일월화수목금토'[new Date(y, m - 1, d).getDay()];
   return `${m}월 ${d}일 (${day})`;
 }
+
+/** "2026-12-01" → "12/1 (월)" */
+export function shortDateLabel(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  if (!y || !m || !d) return date;
+  const day = '일월화수목금토'[new Date(y, m - 1, d).getDay()];
+  return `${m}/${d} (${day})`;
+}
+
+/** 첫날 ~ 마지막 날. 같은 달이면 뒤쪽 달은 생략: "12월 1일 (월) ~ 3일 (수)" */
+export function dateRangeLabel(first: string, last: string): string {
+  if (first === last) return dateLabel(first);
+  const end = dateLabel(last);
+  const sameMonth = first.slice(0, 7) === last.slice(0, 7);
+  return `${dateLabel(first)} ~ ${sameMonth ? end.replace(/^\d+월 /, '') : end}`;
+}

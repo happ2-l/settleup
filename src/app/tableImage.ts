@@ -1,12 +1,20 @@
 import type { SettlementResult } from '../engine';
 import { avatarColor, avatarText } from './avatar';
-import { dateLabel, num, participantTags } from './format';
+import { dayGroups, isMultiDay, meetingDateLabel, roundsOn } from './days';
+import { dateLabel, num, participantTags, shortDateLabel } from './format';
 import type { Meeting } from './model';
 import { COLOR, MARGIN, PAD, TOOTH, fitText, font, loadFonts, paperPath, toPng, wrapText } from './receiptImage';
 
-// 따지고 싶은 사람을 위한 표 이미지: 사람 × 차수 부담액. 차수가 많으면 그림이 옆으로 넓어진다
+// 따지고 싶은 사람을 위한 표 이미지: 사람 × 차수 부담액. 차수가 많으면 그림이 옆으로 넓어진다.
+// 며칠짜리면 전체 표 위에 날짜 줄을 달거나, 하루만 골라 그날 차수와 그날 합계만 그린다
 
 export interface TableModel {
+  /** 'day'면 하루치만: 받을·보낼 돈과 이미 보낸 돈은 빼고 그날 부담·낸 돈만 */
+  scope: 'all' | 'day';
+  /** 표 위 날짜 줄. 전체 보기이면서 며칠짜리일 때만 */
+  days: { label: string; span: number }[];
+  /** 머리말에 쓸 날짜 */
+  dateText: string;
   rounds: { no: string; place: string; total: string }[];
   rows: {
     id: string;
@@ -23,39 +31,52 @@ export interface TableModel {
   hasSent: boolean;
 }
 
-/** 그림과 상관없이 표에 들어갈 글자만 만든다 */
-export function tableModel(meeting: Meeting, result: SettlementResult): TableModel {
+/** 그림과 상관없이 표에 들어갈 글자만 만든다. day를 주면 그날 차수만 */
+export function tableModel(meeting: Meeting, result: SettlementResult, day: string | null = null): TableModel {
   const name = (id: string) => meeting.members.find((f) => f.id === id)?.name ?? id;
   const signed = (v: number) => (v > 0 ? `+${num(v)}` : v < 0 ? `−${num(-v)}` : '0');
-  const hasSent = meeting.repayments.length > 0;
+  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  const multiDay = isMultiDay(meeting);
+  const oneDay = multiDay ? day : null;
+  const cols = roundsOn(meeting, oneDay);
+  const owedOf = (id: string) => sum(cols.map(({ index }) => result.rounds[index]?.shares[id] ?? 0));
+  const paidOf = (id: string) => sum(cols.map(({ round }) => round.payments[id] ?? 0));
   return {
-    rounds: meeting.rounds.map((r, i) => ({
-      no: `${i + 1}차`,
-      place: r.name?.trim() ?? '',
-      total: num(result.rounds[i]?.charged ?? 0),
+    scope: oneDay ? 'day' : 'all',
+    days: multiDay && !oneDay ? dayGroups(meeting).map((g) => ({ label: shortDateLabel(g.date), span: g.rounds.length })) : [],
+    dateText: oneDay ? dateLabel(oneDay) : meetingDateLabel(meeting),
+    rounds: cols.map(({ round, index }) => ({
+      no: `${index + 1}차`,
+      place: round.name?.trim() ?? '',
+      total: num(result.rounds[index]?.charged ?? 0),
     })),
-    rows: result.members.map((m) => ({
-      id: m.memberId,
-      name: name(m.memberId),
-      cells: meeting.rounds.map((r, i) => {
-        const p = r.participants.find((x) => x.memberId === m.memberId);
-        if (!p) return null;
-        return { amount: num(result.rounds[i]?.shares[m.memberId] ?? 0), tags: participantTags(p).join(' ') };
-      }),
-      owed: num(m.owed),
-      paid: m.paid ? num(m.paid) : '—',
-      sent: m.sent || m.received ? signed(m.sent - m.received) : '—',
-      balance: signed(m.balance),
-      sign: m.balance > 0 ? 1 : m.balance < 0 ? -1 : 0,
-    })),
-    owedTotal: num(result.members.reduce((s, m) => s + m.owed, 0)),
-    paidTotal: num(result.members.reduce((s, m) => s + m.paid, 0)),
-    hasSent,
+    rows: result.members.map((m) => {
+      const owed = oneDay ? owedOf(m.memberId) : m.owed;
+      const paid = oneDay ? paidOf(m.memberId) : m.paid;
+      return {
+        id: m.memberId,
+        name: name(m.memberId),
+        cells: cols.map(({ round, index }) => {
+          const p = round.participants.find((x) => x.memberId === m.memberId);
+          if (!p) return null;
+          return { amount: num(result.rounds[index]?.shares[m.memberId] ?? 0), tags: participantTags(p).join(' ') };
+        }),
+        owed: num(owed),
+        paid: paid ? num(paid) : '—',
+        sent: m.sent || m.received ? signed(m.sent - m.received) : '—',
+        balance: signed(m.balance),
+        sign: m.balance > 0 ? 1 : m.balance < 0 ? -1 : 0,
+      };
+    }),
+    owedTotal: num(sum(result.members.map((m) => (oneDay ? owedOf(m.memberId) : m.owed)))),
+    paidTotal: num(sum(result.members.map((m) => (oneDay ? paidOf(m.memberId) : m.paid)))),
+    hasSent: !oneDay && meeting.repayments.length > 0,
   };
 }
 
 const ROW = 74;
 const HEAD_ROW = 92;
+const DAY_BAND = 46;
 const FOOT_ROW = 66;
 const CELL_PAD = 18;
 const AVATAR = 38;
@@ -70,20 +91,21 @@ const F = {
   avatar: font('body', 17, 700),
 };
 
-export async function renderTableImage(meeting: Meeting, result: SettlementResult): Promise<Blob> {
-  const model = tableModel(meeting, result);
+export async function renderTableImage(meeting: Meeting, result: SettlementResult, day: string | null = null): Promise<Blob> {
+  const model = tableModel(meeting, result, day);
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('이 브라우저에서는 이미지를 만들 수 없어요');
 
   const title = meeting.title || '이름 없는 정산';
-  const meta = `${dateLabel(meeting.date)} · ${meeting.members.length}명 · ${meeting.rounds.length}차`;
+  const meta = `${model.dateText} · ${meeting.members.length}명 · ${model.rounds.length}차${model.scope === 'day' ? '만' : ''}`;
   const legend = '— 그 차수에 없었음 · 술X 술 안 마심 · 반만/⅓만 먼저 감 · 고정 금액 고정';
   const allText = [
     title,
     meta,
     legend,
-    '정 산 표 이름 부담 낸 돈 이미 보냄 받을·보낼 합계',
+    '정 산 표 이름 부담 낸 돈 이 날 이미 보냄 받을·보낼 합계 만',
+    ...model.days.map((d) => d.label),
     ...model.rounds.flatMap((r) => [r.no, r.place, r.total]),
     ...model.rows.flatMap((r) => [r.name, avatarText(r.name, 1), r.owed, r.paid, r.sent, r.balance, ...r.cells.flatMap((c) => (c ? [c.amount, c.tags] : []))]),
   ].join('');
@@ -112,11 +134,12 @@ export async function renderTableImage(meeting: Meeting, result: SettlementResul
     ) + CELL_PAD * 2,
   );
   const sumCol = (label: string, values: string[]) => Math.max(width(F.head, label), widest(F.strong, values)) + CELL_PAD * 2;
+  const oneDay = model.scope === 'day';
   const tail = [
-    { label: '부담', values: [...model.rows.map((r) => r.owed), model.owedTotal], strong: true },
-    { label: '낸 돈', values: [...model.rows.map((r) => r.paid), model.paidTotal], strong: false },
+    { label: oneDay ? '이 날 부담' : '부담', values: [...model.rows.map((r) => r.owed), model.owedTotal], strong: true },
+    { label: oneDay ? '이 날 낸 돈' : '낸 돈', values: [...model.rows.map((r) => r.paid), model.paidTotal], strong: false },
     ...(model.hasSent ? [{ label: '이미 보냄', values: model.rows.map((r) => r.sent), strong: false }] : []),
-    { label: '받을·보낼', values: model.rows.map((r) => r.balance), strong: true },
+    ...(oneDay ? [] : [{ label: '받을·보낼', values: model.rows.map((r) => r.balance), strong: true }]),
   ].map((c) => ({ ...c, width: sumCol(c.label, c.values) }));
   const tableWidth = nameCol + roundCols.reduce((a, b) => a + b, 0) + tail.reduce((a, c) => a + c.width, 0);
 
@@ -124,7 +147,8 @@ export async function renderTableImage(meeting: Meeting, result: SettlementResul
   const content = W - (MARGIN + PAD) * 2;
   const titleLines = wrapText(title, content, (s) => width(font('display', 72), s));
   const headHeight = 48 + 8 + titleLines.length * 86 + 6 + 44 + 34 + 2 + 30;
-  const bodyHeight = HEAD_ROW + model.rows.length * ROW + FOOT_ROW;
+  const bandHeight = model.days.length > 1 ? DAY_BAND : 0;
+  const bodyHeight = bandHeight + HEAD_ROW + model.rows.length * ROW + FOOT_ROW;
   const footHeight = 26 + 34 + 30;
   const paperHeight = PAD * 2 + headHeight + bodyHeight + footHeight;
 
@@ -181,6 +205,21 @@ export async function renderTableImage(meeting: Meeting, result: SettlementResul
   for (const c of tail) columnsRight.push((x += c.width));
   const right = (i: number) => columnsRight[i]! - CELL_PAD;
 
+  // 날짜 줄: 그날 차수들 위에 날짜를 가운데로, 날짜 사이에 세로 구분선
+  if (bandHeight) {
+    let start = x0 + nameCol;
+    let col = 0;
+    for (const d of model.days) {
+      const end = columnsRight[col + d.span - 1]!;
+      ctx.fillStyle = '#eef3f0';
+      ctx.fillRect(start + 3, y + 4, end - start - 6, bandHeight - 8);
+      text(d.label, (start + end) / 2, y + bandHeight / 2, font('body', 22, 700), COLOR.ink, 'center');
+      start = end;
+      col += d.span;
+    }
+    y += bandHeight;
+  }
+
   // 머리줄
   text('이름', x0 + CELL_PAD, y + HEAD_ROW / 2, F.head, COLOR.muted, 'left');
   model.rounds.forEach((r, i) => {
@@ -231,8 +270,10 @@ export async function renderTableImage(meeting: Meeting, result: SettlementResul
     text(row.owed, right(n + k++), mid, F.strong, COLOR.ink, 'right');
     text(row.paid, right(n + k++), mid, F.amount, row.paid === '—' ? COLOR.line : COLOR.ink, 'right');
     if (model.hasSent) text(row.sent, right(n + k++), mid, F.amount, row.sent === '—' ? COLOR.line : COLOR.ink, 'right');
-    const balanceColor = row.sign > 0 ? COLOR.plus : row.sign < 0 ? COLOR.minus : COLOR.ink;
-    text(row.balance, right(n + k), mid, F.strong, balanceColor, 'right');
+    if (!oneDay) {
+      const balanceColor = row.sign > 0 ? COLOR.plus : row.sign < 0 ? COLOR.minus : COLOR.ink;
+      text(row.balance, right(n + k), mid, F.strong, balanceColor, 'right');
+    }
     y += ROW;
   });
 

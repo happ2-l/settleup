@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { compute } from '../compute';
-import { addMembers, addRound, removeMember, removeRound, updateMember, updateRound } from '../edit';
+import { addDays, dayGroups, isMultiDay, roundDate } from '../days';
+import { addMembers, addRound, removeMember, removeRound, setMeetingDate, setRoundDate, updateMember, updateRound } from '../edit';
+import { dateLabel, num, shortDateLabel } from '../format';
 import type { Friend, Meeting } from '../model';
 import { hasPay } from '../pay';
 import { ConfirmButton } from './controls';
+import { DayFilter } from './DayFilter';
 import { FriendSheet } from './FriendSheet';
 import { Receipt } from './Receipt';
 import { RoundCard } from './RoundCard';
@@ -25,6 +28,14 @@ export function MeetingScreen({ meeting, tab, onTab, onChange, onBack, onDelete,
   const pending = computed.ok ? computed.result.transfers.length : 0;
   const roundError = (roundId: string) => (!computed.ok && computed.error.roundId === roundId ? computed.error.message : undefined);
   const globalError = !computed.ok && !computed.error.roundId ? computed.error.message : undefined;
+  const multiDay = isMultiDay(meeting);
+  const groups = dayGroups(meeting);
+  const [day, setDay] = useState<string | null>(null);
+  // 고른 날의 차수가 다 지워졌으면 전체로
+  const activeDay = multiDay && day && groups.some((g) => g.date === day) ? day : null;
+  const lastDate = activeDay ?? (meeting.rounds.length ? roundDate(meeting, meeting.rounds.at(-1)!) : meeting.date);
+  // '다음 날'은 항상 마지막 날의 다음 날
+  const nextDate = addDays(groups.at(-1)?.date ?? meeting.date, 1);
 
   return (
     <>
@@ -65,7 +76,7 @@ export function MeetingScreen({ meeting, tab, onTab, onChange, onBack, onDelete,
                   id="meeting-date"
                   type="date"
                   value={meeting.date}
-                  onChange={(e) => onChange({ ...meeting, date: e.target.value, updatedAt: Date.now() })}
+                  onChange={(e) => onChange(setMeetingDate(meeting, e.target.value))}
                 />
               </label>
             </section>
@@ -74,27 +85,59 @@ export function MeetingScreen({ meeting, tab, onTab, onChange, onBack, onDelete,
 
             {globalError && <p className="notice notice-warn">{globalError}</p>}
 
-            {meeting.rounds.map((round, index) => (
-              <RoundCard
-                key={round.id}
-                index={index}
-                round={round}
-                members={meeting.members}
-                shares={computed.ok ? computed.result.rounds[index]?.shares : undefined}
-                error={roundError(round.id)}
-                onChange={(fn) => onChange(updateRound(meeting, round.id, fn))}
-                onRemove={() => onChange(removeRound(meeting, round.id))}
-              />
-            ))}
+            {multiDay && <DayFilter label="날짜별로 보기" groups={groups} value={activeDay} onChange={setDay} />}
 
-            <button
-              type="button"
-              className="btn btn-outline btn-block"
-              onClick={() => onChange(addRound(meeting))}
-              disabled={meeting.members.length === 0}
-            >
-              + {meeting.rounds.length + 1}차 추가
-            </button>
+            {groups
+              .filter((g) => !activeDay || g.date === activeDay)
+              .map((g) => (
+                <section key={g.date} className="day" aria-label={multiDay ? dateLabel(g.date) : undefined}>
+                  {multiDay && (
+                    <header className="day-head">
+                      <h2>{dateLabel(g.date)}</h2>
+                      <span className="day-sum">
+                        {g.rounds.length}개 · <span className="amount">{num(g.rounds.reduce((s, { round }) => s + round.total - (round.discount ?? 0), 0))}</span>원
+                      </span>
+                    </header>
+                  )}
+                  {g.rounds.map(({ round, index }) => (
+                    <RoundCard
+                      key={round.id}
+                      index={index}
+                      round={round}
+                      members={meeting.members}
+                      shares={computed.ok ? computed.result.rounds[index]?.shares : undefined}
+                      error={roundError(round.id)}
+                      date={multiDay ? roundDate(meeting, round) : undefined}
+                      onDate={(date) => onChange(setRoundDate(meeting, round.id, date))}
+                      onChange={(fn) => onChange(updateRound(meeting, round.id, fn))}
+                      onRemove={() => onChange(removeRound(meeting, round.id))}
+                    />
+                  ))}
+                </section>
+              ))}
+
+            <div className="add-round">
+              <button
+                type="button"
+                className="btn btn-outline btn-block"
+                onClick={() => onChange(addRound(meeting, activeDay ?? undefined))}
+                disabled={meeting.members.length === 0}
+              >
+                + {meeting.rounds.length + 1}차 추가{multiDay ? ` · ${shortDateLabel(lastDate)}` : ''}
+              </button>
+              {meeting.rounds.length > 0 && (
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    onChange(addRound(meeting, nextDate));
+                    if (activeDay) setDay(nextDate);
+                  }}
+                >
+                  + 다음 날({shortDateLabel(nextDate)}) 차수 추가
+                </button>
+              )}
+            </div>
             {meeting.members.length === 0 && <p className="hint center">친구를 먼저 추가하면 차수를 만들 수 있어요.</p>}
 
             {meeting.rounds.length > 0 && (

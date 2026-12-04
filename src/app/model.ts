@@ -22,6 +22,8 @@ export interface Friend extends Member {
 export interface MeetingRound extends Round {
   /** 여러 명이 나눠 결제했으면 true. false면 결제자 한 명이 결제액 전부를 낸 것으로 맞춤 */
   multiPay?: boolean;
+  /** YYYY-MM-DD. 없으면 모임 날짜. 여행처럼 며칠에 걸칠 때만 쓴다 */
+  date?: string;
 }
 
 /** direct: 각자 그 차수 결제한 사람에게 / minimal: 차수를 합쳐 송금 횟수 최소 */

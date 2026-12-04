@@ -33,11 +33,14 @@ interface Props {
   /** 계산이 됐으면 참석자별 부담액 */
   shares: Record<MemberId, Won> | undefined;
   error: string | undefined;
+  /** 며칠짜리 정산일 때만: 이 차수 날짜 */
+  date?: string | undefined;
+  onDate: (date: string) => void;
   onChange: (fn: (r: MeetingRound) => MeetingRound) => void;
   onRemove: () => void;
 }
 
-export function RoundCard({ index, round, members, shares, error, onChange, onRemove }: Props) {
+export function RoundCard({ index, round, members, shares, error, date, onDate, onChange, onRemove }: Props) {
   const [person, setPerson] = useState<MemberId | null>(null);
   const [showDiscount, setShowDiscount] = useState(!!round.discount);
   const id = (field: string) => `r-${round.id}-${field}`;
@@ -60,6 +63,16 @@ export function RoundCard({ index, round, members, shares, error, onChange, onRe
           placeholder="가게 이름 (선택)"
           onChange={(e) => onChange((r) => ({ ...r, name: e.target.value }))}
         />
+        {date && (
+          <input
+            id={id('date')}
+            className="round-date"
+            type="date"
+            aria-label="차수 날짜"
+            value={date}
+            onChange={(e) => onDate(e.target.value)}
+          />
+        )}
       </div>
 
       <div className="fields">

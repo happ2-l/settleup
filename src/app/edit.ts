@@ -1,5 +1,6 @@
 import type { Item, MemberId, Participant, Transfer } from '../engine';
 import { ALCOHOL, shortId, type Friend, type Meeting, type MeetingRound, type PayInfo, type TransferMode } from './model';
+import { isMultiDay, roundDate, sortRoundsByDate } from './days';
 import { cleanPay } from './pay';
 
 // 화면에서 쓰는 수정 함수들. 모두 새 객체를 돌려준다.
@@ -70,17 +71,45 @@ export function removeMember(m: Meeting, id: MemberId): Meeting {
 
 // ── 차수 ──────────────────────────────────────────────
 
-export function addRound(m: Meeting): Meeting {
+/** 차수 추가. 날짜를 안 주면 마지막 차수와 같은 날 */
+export function addRound(m: Meeting, date?: string): Meeting {
   const previous = m.rounds.at(-1);
   const payer = (previous && payerOf(previous)) ?? m.members[0]?.id;
+  const day = date ?? (previous ? roundDate(m, previous) : m.date);
   const round: MeetingRound = {
     id: shortId(),
     name: '',
     total: 0,
     participants: m.members.map((f) => ({ memberId: f.id })),
     payments: payer ? { [payer]: 0 } : {},
+    ...(day !== m.date ? { date: day } : {}),
   };
-  return touch({ ...m, rounds: [...m.rounds, round] });
+  return touch({ ...m, rounds: sortRoundsByDate(m, [...m.rounds, round]) });
+}
+
+/** 차수 날짜를 바꾸고 날짜 순으로 다시 줄 세운다. 모임 날짜와 같으면 따로 저장하지 않는다 */
+export function setRoundDate(m: Meeting, roundId: string, date: string): Meeting {
+  if (!date) return m;
+  const rounds = m.rounds.map((r) => {
+    if (r.id !== roundId) return r;
+    return date === m.date ? omit(r, 'date') : { ...r, date };
+  });
+  return touch({ ...m, rounds: sortRoundsByDate(m, rounds) });
+}
+
+/**
+ * 모임 날짜를 바꾼다. 하루짜리면 모든 차수가 같이 옮겨 가고,
+ * 며칠짜리면 각 차수는 원래 날짜에 그대로 둔다.
+ */
+export function setMeetingDate(m: Meeting, date: string): Meeting {
+  if (!date) return m;
+  if (!isMultiDay(m)) return touch({ ...m, date, rounds: m.rounds.map((r) => omit(r, 'date')) });
+  const next = { ...m, date };
+  const rounds = m.rounds.map((r) => {
+    const day = roundDate(m, r);
+    return day === date ? omit(r, 'date') : { ...r, date: day };
+  });
+  return touch({ ...next, rounds: sortRoundsByDate(next, rounds) });
 }
 
 export function updateRound(m: Meeting, roundId: string, fn: (r: MeetingRound) => MeetingRound): Meeting {

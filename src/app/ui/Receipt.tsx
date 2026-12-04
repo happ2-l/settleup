@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { compute, type Computed } from '../compute';
 import { markSent, setTransferMode, unmarkSent, updateMember } from '../edit';
+import { dayGroups, isMultiDay, meetingDateLabel } from '../days';
 import { dateLabel, num, roundLabel, won } from '../format';
 import type { Meeting, TransferMode } from '../model';
 import { encodeMeeting, paymentText, shareLink, shareText } from '../share';
@@ -36,6 +37,7 @@ export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) 
   const [manualCopy, setManualCopy] = useState<string | null>(null);
   const [showImage, setShowImage] = useState<ImageKind | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [tableDay, setTableDay] = useState<string | null>(null);
   const image = useReceiptImage(meeting);
   const name = (id: string) => meeting.members.find((f) => f.id === id)?.name ?? id;
 
@@ -74,6 +76,7 @@ export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) 
 
   const { result } = computed;
   const total = result.rounds.reduce((sum, r) => sum + r.charged, 0);
+  const multiDay = isMultiDay(meeting);
   const mode = meeting.transferMode ?? 'direct';
   const other = compute({ ...meeting, transferMode: mode === 'direct' ? 'minimal' : 'direct' });
   const otherCount = other.ok ? other.result.transfers.length : result.transfers.length;
@@ -133,22 +136,32 @@ export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) 
           <p className="receipt-kicker">정산서</p>
           <h1 className="receipt-title">{meeting.title || '이름 없는 정산'}</h1>
           <p className="receipt-meta">
-            {dateLabel(meeting.date)} · {meeting.members.length}명
+            {meetingDateLabel(meeting)} · {meeting.members.length}명
           </p>
         </header>
 
         <dl className="receipt-lines">
-          {meeting.rounds.map((r, i) => (
-            <div key={r.id} className="receipt-line receipt-round">
-              <dt>
-                {roundLabel(r.name, i)}
-                <Avatars ids={r.participants.map((p) => p.memberId)} members={meeting.members} max={10} count />
-              </dt>
-              <dd>
-                {num(result.rounds[i]!.charged)}
-                {r.discount ? <span className="receipt-sub">할인 −{num(r.discount)}</span> : null}
-              </dd>
-            </div>
+          {dayGroups(meeting).map((g) => (
+            <Fragment key={g.date}>
+              {multiDay && (
+                <div className="receipt-line receipt-day">
+                  <dt>{dateLabel(g.date)}</dt>
+                  <dd>{num(g.rounds.reduce((s, { index }) => s + (result.rounds[index]?.charged ?? 0), 0))}</dd>
+                </div>
+              )}
+              {g.rounds.map(({ round: r, index: i }) => (
+                <div key={r.id} className="receipt-line receipt-round">
+                  <dt>
+                    {roundLabel(r.name, i)}
+                    <Avatars ids={r.participants.map((p) => p.memberId)} members={meeting.members} max={10} count />
+                  </dt>
+                  <dd>
+                    {num(result.rounds[i]!.charged)}
+                    {r.discount ? <span className="receipt-sub">할인 −{num(r.discount)}</span> : null}
+                  </dd>
+                </div>
+              ))}
+            </Fragment>
           ))}
           <div className="receipt-line receipt-total">
             <dt>합계</dt>
@@ -262,7 +275,7 @@ export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) 
         </ul>
       </article>
 
-      <Breakdown meeting={meeting} result={result} onShareImage={() => setShowImage('table')} />
+      <Breakdown meeting={meeting} result={result} day={tableDay} onDay={setTableDay} onShareImage={() => setShowImage('table')} />
 
       <PayTo transfers={result.transfers} members={meeting.members} onCopy={copy} onEdit={setEditing} />
 
@@ -308,6 +321,7 @@ export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) 
             receipt={image}
             kind={showImage}
             onKind={setShowImage}
+            tableDay={multiDay ? tableDay : null}
             onClose={() => setShowImage(null)}
             notify={notify}
           />

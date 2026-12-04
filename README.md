@@ -29,6 +29,7 @@ npm run build       # dist/에 정적 파일 생성
 | `src/app/receiptImage.ts` | 공유용 영수증 이미지 (캔버스에 직접 그림) |
 | `src/app/tableImage.ts` | 공유용 표 이미지 (사람 × 차수) |
 | `src/app/avatar.ts` | 참석자 동그라미 글자·색 |
+| `src/app/days.ts` | 며칠짜리 정산: 차수 날짜, 날짜별 묶기 |
 | `src/app/storage.ts` | 폰 브라우저에 저장 (localStorage) |
 | `src/app/ui` | 화면 (React) |
 
