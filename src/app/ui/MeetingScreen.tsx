@@ -33,9 +33,14 @@ export function MeetingScreen({ meeting, tab, onTab, onChange, onBack, onDelete,
   const [day, setDay] = useState<string | null>(null);
   // 고른 날의 차수가 다 지워졌으면 전체로
   const activeDay = multiDay && day && groups.some((g) => g.date === day) ? day : null;
-  const lastDate = activeDay ?? (meeting.rounds.length ? roundDate(meeting, meeting.rounds.at(-1)!) : meeting.date);
-  // '다음 날'은 항상 마지막 날의 다음 날
-  const nextDate = addDays(groups.at(-1)?.date ?? meeting.date, 1);
+  // 새 차수 날짜: 직접 고른 날 > 날짜 칩으로 고른 날 > 마지막 차수와 같은 날
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const addDate =
+    pickedDate ?? activeDay ?? (meeting.rounds.length ? roundDate(meeting, meeting.rounds.at(-1)!) : meeting.date);
+  const showDay = (date: string | null) => {
+    setDay(date);
+    setPickedDate(null);
+  };
 
   return (
     <>
@@ -85,7 +90,7 @@ export function MeetingScreen({ meeting, tab, onTab, onChange, onBack, onDelete,
 
             {globalError && <p className="notice notice-warn">{globalError}</p>}
 
-            {multiDay && <DayFilter label="날짜별로 보기" groups={groups} value={activeDay} onChange={setDay} />}
+            {multiDay && <DayFilter label="날짜별로 보기" groups={groups} value={activeDay} onChange={showDay} />}
 
             {groups
               .filter((g) => !activeDay || g.date === activeDay)
@@ -117,26 +122,35 @@ export function MeetingScreen({ meeting, tab, onTab, onChange, onBack, onDelete,
               ))}
 
             <div className="add-round">
+              {meeting.members.length > 0 && (
+                <div className="add-date">
+                  <label className="field-label" htmlFor="add-round-date">
+                    새 차수 날짜
+                  </label>
+                  <input
+                    id="add-round-date"
+                    type="date"
+                    value={addDate}
+                    onChange={(e) => e.target.value && setPickedDate(e.target.value)}
+                  />
+                  <button type="button" className="btn btn-small" onClick={() => setPickedDate(addDays(addDate, 1))}>
+                    다음 날
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 className="btn btn-outline btn-block"
-                onClick={() => onChange(addRound(meeting, activeDay ?? undefined))}
+                onClick={() => {
+                  onChange(addRound(meeting, addDate));
+                  setPickedDate(null);
+                  // 다른 날을 보고 있었으면 새 차수가 보이게 그날로
+                  if (activeDay && addDate !== activeDay) setDay(addDate);
+                }}
                 disabled={meeting.members.length === 0}
               >
-                + {meeting.rounds.length + 1}차 추가{multiDay ? ` · ${shortDateLabel(lastDate)}` : ''}
+                + {meeting.rounds.length + 1}차 추가 · {shortDateLabel(addDate)}
               </button>
-              {meeting.rounds.length > 0 && (
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
-                    onChange(addRound(meeting, nextDate));
-                    if (activeDay) setDay(nextDate);
-                  }}
-                >
-                  + 다음 날({shortDateLabel(nextDate)}) 차수 추가
-                </button>
-              )}
             </div>
             {meeting.members.length === 0 && <p className="hint center">친구를 먼저 추가하면 차수를 만들 수 있어요.</p>}
 
