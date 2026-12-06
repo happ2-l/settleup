@@ -14,7 +14,6 @@ import {
   setDrinks,
   setFixed,
   setMultiPay,
-  setPayer,
   setPayment,
   setTotal,
   setWeight,
@@ -36,11 +35,13 @@ interface Props {
   /** 며칠짜리 정산일 때만: 이 차수 날짜 */
   date?: string | undefined;
   onDate: (date: string) => void;
+  /** 결제자 고르기. 앞으로 추가할 차수의 기본 결제자로도 기억된다 */
+  onPayer: (memberId: string) => void;
   onChange: (fn: (r: MeetingRound) => MeetingRound) => void;
   onRemove: () => void;
 }
 
-export function RoundCard({ index, round, members, shares, error, date, onDate, onChange, onRemove }: Props) {
+export function RoundCard({ index, round, members, shares, error, date, onDate, onPayer, onChange, onRemove }: Props) {
   const [person, setPerson] = useState<MemberId | null>(null);
   const [showDiscount, setShowDiscount] = useState(!!round.discount);
   const id = (field: string) => `r-${round.id}-${field}`;
@@ -116,7 +117,7 @@ export function RoundCard({ index, round, members, shares, error, date, onDate, 
         ) : (
           <label className="field" htmlFor={id('payer')}>
             <span className="field-label">결제한 사람</span>
-            <select id={id('payer')} value={payerOf(round) ?? ''} onChange={(e) => onChange((r) => setPayer(r, e.target.value))}>
+            <select id={id('payer')} value={payerOf(round) ?? ''} onChange={(e) => onPayer(e.target.value)}>
               {!payerOf(round) && <option value="">선택</option>}
               {members.map((f) => (
                 <option key={f.id} value={f.id}>

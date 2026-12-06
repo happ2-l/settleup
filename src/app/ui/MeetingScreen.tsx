@@ -1,7 +1,17 @@
 import { useState } from 'react';
 import { compute } from '../compute';
 import { addDays, dayGroups, isMultiDay, roundDate } from '../days';
-import { addMembers, addRound, removeMember, removeRound, setMeetingDate, setRoundDate, updateMember, updateRound } from '../edit';
+import {
+  addMembers,
+  addRound,
+  choosePayer,
+  removeMember,
+  removeRound,
+  setMeetingDate,
+  setRoundDate,
+  updateMember,
+  updateRound,
+} from '../edit';
 import { dateLabel, num, shortDateLabel } from '../format';
 import type { Friend, Meeting } from '../model';
 import { hasPay } from '../pay';
@@ -114,10 +124,21 @@ export function MeetingScreen({ meeting, tab, onTab, onChange, onBack, onDelete,
                       error={roundError(round.id)}
                       date={multiDay ? roundDate(meeting, round) : undefined}
                       onDate={(date) => onChange(setRoundDate(meeting, round.id, date))}
+                      onPayer={(memberId) => onChange(choosePayer(meeting, round.id, memberId))}
                       onChange={(fn) => onChange(updateRound(meeting, round.id, fn))}
                       onRemove={() => onChange(removeRound(meeting, round.id))}
                     />
                   ))}
+                  {/* 전체 보기에서 중간 날짜에도 바로 추가. 마지막 날은 바로 아래 추가 버튼이 그날이라 생략 */}
+                  {multiDay && !activeDay && g.date !== groups.at(-1)!.date && (
+                    <button
+                      type="button"
+                      className="btn btn-block day-add"
+                      onClick={() => onChange(addRound(meeting, g.date))}
+                    >
+                      + {shortDateLabel(g.date)} 차수 추가
+                    </button>
+                  )}
                 </section>
               ))}
 

@@ -1,4 +1,4 @@
-import type { Member, Round, Transfer } from '../engine';
+import type { Member, MemberId, Round, Transfer } from '../engine';
 
 /** 정산에 쓰는 카테고리. 참석자의 excludes와 술값 항목이 이 이름으로 연결된다 */
 export const ALCOHOL = '술';
@@ -42,6 +42,8 @@ export interface Meeting {
   unit: number;
   /** 송금 방식. 없으면 'direct' (각자 그 차수 결제한 사람에게) */
   transferMode?: TransferMode;
+  /** 마지막으로 고른 결제자. 새 차수는 이 사람이 낸 것으로 시작한다 */
+  defaultPayer?: MemberId;
   updatedAt: number;
   /** 처음 열었을 때 보여주는 예시 */
   sample?: boolean;

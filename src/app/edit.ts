@@ -56,8 +56,10 @@ export function updateMember(m: Meeting, id: MemberId, patch: { name?: string; p
 /** 멤버를 빼면 모든 차수의 참석자·메뉴·결제와 송금 기록에서도 빠진다 */
 export function removeMember(m: Meeting, id: MemberId): Meeting {
   const members = m.members.filter((f) => f.id !== id);
+  const { defaultPayer, ...rest } = m;
   return touch({
-    ...m,
+    ...rest,
+    ...(defaultPayer && defaultPayer !== id ? { defaultPayer } : {}),
     members,
     rounds: m.rounds.map((r) => {
       const next = withoutParticipant(r, id);
@@ -74,7 +76,9 @@ export function removeMember(m: Meeting, id: MemberId): Meeting {
 /** 차수 추가. 날짜를 안 주면 마지막 차수와 같은 날 */
 export function addRound(m: Meeting, date?: string): Meeting {
   const previous = m.rounds.at(-1);
-  const payer = (previous && payerOf(previous)) ?? m.members[0]?.id;
+  // 결제자를 한 번 골랐으면 그 사람으로 고정, 아니면 마지막 차수 결제자
+  const remembered = m.members.some((f) => f.id === m.defaultPayer) ? m.defaultPayer : undefined;
+  const payer = remembered ?? (previous && payerOf(previous)) ?? m.members[0]?.id;
   const day = date ?? (previous ? roundDate(m, previous) : m.date);
   const round: MeetingRound = {
     id: shortId(),
@@ -143,6 +147,11 @@ export const setDiscount = (r: MeetingRound, discount: number) =>
   syncPayment(discount > 0 ? { ...r, discount } : omit(r, 'discount'));
 
 export const setPayer = (r: MeetingRound, id: MemberId): MeetingRound => ({ ...r, payments: { [id]: charged(r) } });
+
+/** 화면에서 결제자를 고르면 그 차수에 넣고, 앞으로 추가할 차수의 기본 결제자로도 기억한다 */
+export function choosePayer(m: Meeting, roundId: string, id: MemberId): Meeting {
+  return touch({ ...m, defaultPayer: id, rounds: m.rounds.map((r) => (r.id === roundId ? setPayer(r, id) : r)) });
+}
 
 export function setMultiPay(r: MeetingRound, on: boolean): MeetingRound {
   return on ? { ...r, multiPay: true } : syncPayment(omit(r, 'multiPay'));

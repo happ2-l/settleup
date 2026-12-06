@@ -725,6 +725,12 @@ input::placeholder {
   color: var(--muted);
 }
 
+.day-add {
+  color: var(--accent);
+  background: transparent;
+  border: 1px dashed var(--line);
+}
+
 .add-round {
   display: flex;
   flex-direction: column;
