@@ -2,7 +2,7 @@ import { SettleError } from './errors';
 import { splitRound } from './round';
 import { directTransfers, minimizeTransfers } from './transfers';
 import { indexMembers, isWon } from './validate';
-import type { Gathering, MemberId, MemberResult, SettleOptions, SettlementResult } from './types';
+import type { Gathering, MemberId, MemberResult, SettleOptions, SettlementResult, Transfer } from './types';
 
 /** 모임 전체를 정산한다: 차수별 부담액 → 사람별 잔액 → 송금 목록 (기본은 최소 횟수) */
 export function settle(gathering: Gathering, options: SettleOptions = {}): SettlementResult {
@@ -58,7 +58,33 @@ export function settle(gathering: Gathering, options: SettleOptions = {}): Settl
           gathering.repayments ?? [],
           gathering.members.map((m) => m.id),
         )
-      : minimizeTransfers(balances);
+      : minimalWithTreasurer(summary, balances, options.treasurer);
 
   return { rounds, members: [...summary.values()], transfers };
+}
+
+/**
+ * 최소 송금. 단, 총무가 있으면 차수에 하나도 안 낀 사람은 총무와만 주고받게 먼저 떼어 놓는다.
+ * (안 그러면 그 사람에게 돌려줄 돈을 다른 참석자들이 나눠 보내게 될 수 있다)
+ */
+function minimalWithTreasurer(
+  summary: Map<MemberId, MemberResult>,
+  balances: Record<MemberId, number>,
+  treasurer: MemberId | undefined,
+) {
+  if (!treasurer || !summary.has(treasurer)) return minimizeTransfers(balances);
+  const rest = { ...balances };
+  const direct: Transfer[] = [];
+  for (const m of summary.values()) {
+    if (m.memberId === treasurer || m.owed !== 0 || m.paid !== 0 || m.balance === 0) continue;
+    direct.push(
+      m.balance > 0
+        ? { from: treasurer, to: m.memberId, amount: m.balance }
+        : { from: m.memberId, to: treasurer, amount: -m.balance },
+    );
+    // 총무가 대신 주고받은 만큼 총무 잔액으로 옮긴다
+    rest[treasurer]! += m.balance;
+    rest[m.memberId] = 0;
+  }
+  return [...minimizeTransfers(rest), ...direct];
 }

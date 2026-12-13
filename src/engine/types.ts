@@ -65,6 +65,11 @@ export interface SettleOptions {
    * - direct: 각자 그 차수 결제자에게. 같은 두 사람 사이에 오가는 돈만 상계
    */
   transfers?: 'minimal' | 'direct';
+  /**
+   * 총무. minimal 방식에서도 차수에 하나도 안 낀 사람(부담 0, 결제 0)은 이 사람과만 주고받는다.
+   * 선입금만 내고 안 온 사람은 총무가 바로 돌려주게 하려는 것 (direct 방식은 원래 그렇게 나온다)
+   */
+  treasurer?: MemberId;
 }
 
 export interface RoundResult {

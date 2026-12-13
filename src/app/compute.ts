@@ -1,7 +1,7 @@
 import { SettleError, settle, type SettlementResult } from '../engine';
 import { roundLabel } from './format';
 import type { Meeting } from './model';
-import { prepayTransfers } from './prepay';
+import { activePrepay, prepayTransfers } from './prepay';
 
 export type Computed = { ok: true; result: SettlementResult } | { ok: false; error: SettleError };
 
@@ -21,7 +21,12 @@ export function compute(meeting: Meeting): Computed {
           // 선입금은 '이미 보낸 송금'으로 친다
           repayments: [...meeting.repayments, ...prepayTransfers(meeting)],
         },
-        { unit: meeting.unit, transfers: meeting.transferMode ?? 'direct' },
+        {
+          unit: meeting.unit,
+          transfers: meeting.transferMode ?? 'direct',
+          // 선입금만 내고 안 온 사람은 총무가 바로 돌려준다
+          ...(activePrepay(meeting) ? { treasurer: activePrepay(meeting)!.to } : {}),
+        },
       ),
     };
   } catch (e) {

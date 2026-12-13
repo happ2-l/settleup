@@ -152,3 +152,13 @@ describe('선입금 표시', () => {
     expect(model.rows.find((r) => r.name === '다온')).toMatchObject({ prepaid: '50,000', sent: '—', balance: '−2,500' });
   });
 });
+
+describe('선입금만 내고 안 온 사람', () => {
+  it('송금 횟수 최소 방식이어도 총무가 바로 돌려준다', async () => {
+    const { setTransferMode, toggleAttendance } = await import('./edit');
+    let { m, id } = trip([150_000]); // 1인 5만 선입금
+    m = updateRound(m, m.rounds[0]!.id, (r) => toggleAttendance(r, id['라온']!, m.members)); // 라온 불참 → 3명이 5만씩
+    m = setTransferMode(m, 'minimal');
+    expect(transfers(m)).toEqual(['가람→라온 50000']);
+  });
+});

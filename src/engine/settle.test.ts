@@ -196,6 +196,16 @@ describe('settle: 무작위 모임에서도 항상 맞아떨어진다', () => {
     const nonZero = result.members.filter((m) => m.balance !== 0).length;
     expect(result.transfers.length).toBeLessThanOrEqual(Math.max(0, nonZero - 1));
 
+    // 총무를 정해도 최소 송금은 잔액을 정확히 0으로 만든다
+    const treasurer = g.members[seed % g.members.length]!.id;
+    const withTreasurer = settle({ ...g, repayments: [] }, { unit, treasurer });
+    const rest = Object.fromEntries(withTreasurer.members.map((m) => [m.memberId, m.balance]));
+    for (const t of withTreasurer.transfers) {
+      rest[t.from]! += t.amount;
+      rest[t.to]! -= t.amount;
+    }
+    expect(Object.values(rest).every((v) => v === 0)).toBe(true);
+
     // 결제한 사람에게 바로 보내는 방식도 잔액을 정확히 0으로 만든다
     const sent = g.rounds.length > 0 && seed % 3 === 0 ? result.transfers.slice(0, 1) : [];
     const direct = settle({ ...g, repayments: sent }, { unit, transfers: 'direct' });
@@ -302,5 +312,30 @@ describe('실제 사례: 까먹은 피자를 송우가 낸 것으로 추가', ()
     const transfers = settle(g).transfers;
     expect(transfers).toContainEqual({ from: '송우', to: '햅도', amount: 21_800 });
     expect(transfers.every((t) => t.to === '햅도')).toBe(true);
+  });
+});
+
+describe('총무: 차수에 안 낀 사람은 총무와만', () => {
+  // 가람이 총무로 3만 원씩 걷었고, 라온은 아예 안 옴. 15만 원을 가람·나래·다온이 나눔
+  const names = ['가람', '나래', '다온', '라온'];
+  const g: Gathering = {
+    members: names.map((n) => ({ id: n, name: n })),
+    rounds: [{ id: 'r', total: 150_000, participants: ['가람', '나래', '다온'].map((memberId) => ({ memberId })), payments: { 가람: 150_000 } }],
+    repayments: ['나래', '다온', '라온'].map((from) => ({ from, to: '가람', amount: 30_000 })),
+  };
+
+  it('총무를 안 정하면 최소 송금이 라온 몫을 참석자들에게 나눠 맡긴다', () => {
+    expect(settle(g).transfers.some((t) => t.to === '라온' && t.from !== '가람')).toBe(true);
+  });
+
+  it('총무를 정하면 라온은 가람에게서 3만 원을 그대로 돌려받는다', () => {
+    const transfers = settle(g, { treasurer: '가람' }).transfers;
+    expect(transfers.filter((t) => t.to === '라온' || t.from === '라온')).toEqual([{ from: '가람', to: '라온', amount: 30_000 }]);
+    expect(transfers).toContainEqual({ from: '나래', to: '가람', amount: 20_000 });
+    expect(transfers).toContainEqual({ from: '다온', to: '가람', amount: 20_000 });
+  });
+
+  it('결제한 사람에게 방식은 원래 총무가 돌려준다', () => {
+    expect(settle(g, { transfers: 'direct' }).transfers).toContainEqual({ from: '가람', to: '라온', amount: 30_000 });
   });
 });
