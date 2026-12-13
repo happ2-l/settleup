@@ -206,6 +206,16 @@ describe('settle: 무작위 모임에서도 항상 맞아떨어진다', () => {
     }
     expect(Object.values(rest).every((v) => v === 0)).toBe(true);
 
+    // 총무가 모아서: 모든 송금이 총무를 거치고 잔액은 정확히 0
+    const viaHub = settle({ ...g, repayments: [] }, { unit, transfers: 'hub', treasurer });
+    const left2 = Object.fromEntries(viaHub.members.map((m) => [m.memberId, m.balance]));
+    for (const t of viaHub.transfers) {
+      expect(t.from === treasurer || t.to === treasurer).toBe(true);
+      left2[t.from]! += t.amount;
+      left2[t.to]! -= t.amount;
+    }
+    expect(Object.values(left2).every((v) => v === 0)).toBe(true);
+
     // 결제한 사람에게 바로 보내는 방식도 잔액을 정확히 0으로 만든다
     const sent = g.rounds.length > 0 && seed % 3 === 0 ? result.transfers.slice(0, 1) : [];
     const direct = settle({ ...g, repayments: sent }, { unit, transfers: 'direct' });
@@ -337,5 +347,28 @@ describe('총무: 차수에 안 낀 사람은 총무와만', () => {
 
   it('결제한 사람에게 방식은 원래 총무가 돌려준다', () => {
     expect(settle(g, { transfers: 'direct' }).transfers).toContainEqual({ from: '가람', to: '라온', amount: 30_000 });
+  });
+});
+
+describe('송금 방식: 총무가 모아서', () => {
+  it('총무가 결제자면 모두 총무에게', () => {
+    expect(settle(gathering, { transfers: 'hub', treasurer: '철수' }).transfers).toEqual([
+      { from: '민수', to: '철수', amount: 60_000 },
+      { from: '지은', to: '철수', amount: 20_000 },
+      { from: '현우', to: '철수', amount: 20_000 },
+    ]);
+  });
+
+  it('결제 안 한 사람이 총무면 다 모아서 결제한 사람에게 나눠 준다', () => {
+    // 잔액: 철수 +100,000 / 영희 0 / 민수 −60,000 / 지은 −20,000 / 현우 −20,000
+    expect(settle(gathering, { transfers: 'hub', treasurer: '민수' }).transfers).toEqual([
+      { from: '지은', to: '민수', amount: 20_000 },
+      { from: '현우', to: '민수', amount: 20_000 },
+      { from: '민수', to: '철수', amount: 100_000 },
+    ]);
+  });
+
+  it('총무가 없으면 최소 송금으로', () => {
+    expect(settle(gathering, { transfers: 'hub' }).transfers).toEqual(settle(gathering).transfers);
   });
 });

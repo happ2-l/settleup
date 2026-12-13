@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useState } from 'react';
 import { compute, type Computed } from '../compute';
-import { markSent, setTransferMode, unmarkSent, updateMember } from '../edit';
+import { markSent, setHub, setTransferMode, unmarkSent, updateMember } from '../edit';
 import { dayGroups, isMultiDay, meetingDateLabel } from '../days';
 import { dateLabel, num, roundLabel, won } from '../format';
 import type { Meeting, TransferMode } from '../model';
-import { prepaySummary } from '../prepay';
+import { hubOf, prepaySummary } from '../prepay';
 import { encodeMeeting, paymentText, shareLink, shareText } from '../share';
 import { Segmented } from './controls';
 import { Avatars } from './Avatars';
@@ -30,7 +30,14 @@ const UNITS = [1, 10, 100, 1000].map((unit) => ({ value: unit, label: `${num(uni
 const MODES: { value: TransferMode; label: string }[] = [
   { value: 'direct', label: '결제한 사람에게' },
   { value: 'minimal', label: '송금 횟수 최소' },
+  { value: 'hub', label: '총무가 모아서' },
 ];
+
+const MODE_NOTES: Record<TransferMode, string> = {
+  direct: '각자 결제한 사람에게',
+  minimal: '차수를 합쳐 송금 횟수 최소',
+  hub: '모두 총무에게 보내고 총무가 나눠 줌',
+};
 
 export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) {
   const [open, setOpen] = useState<string | null>(null);
@@ -80,6 +87,7 @@ export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) 
   const multiDay = isMultiDay(meeting);
   const prepay = prepaySummary(meeting, result);
   const mode = meeting.transferMode ?? 'direct';
+  const hub = hubOf(meeting);
   const other = compute({ ...meeting, transferMode: mode === 'direct' ? 'minimal' : 'direct' });
   const otherCount = other.ok ? other.result.transfers.length : result.transfers.length;
 
@@ -233,10 +241,12 @@ export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) 
         {result.transfers.length === 0 && meeting.repayments.length > 0 && <p className="receipt-done">정산 끝! 모두 보냈어요.</p>}
         {result.transfers.length > 0 && (
           <p className="receipt-mode">
-            {mode === 'direct'
-              ? '각자 그 차수에 결제한 사람에게 보내요. 두 사람 사이에 오가는 돈만 서로 뺐어요.'
-              : '송금 횟수를 줄이려고 모든 차수를 합쳐 계산했어요. 결제한 사람이 받을 돈을 다른 사람이 대신 받을 수 있어요.'}
-            {otherCount !== result.transfers.length && (
+            {mode === 'hub'
+              ? `모두 총무 ${hub ? name(hub) : ''}에게 보내고, 총무가 받을 사람들에게 나눠 줘요.`
+              : mode === 'direct'
+                ? '각자 그 차수에 결제한 사람에게 보내요. 두 사람 사이에 오가는 돈만 서로 뺐어요.'
+                : '송금 횟수를 줄이려고 모든 차수를 합쳐 계산했어요. 결제한 사람이 받을 돈을 다른 사람이 대신 받을 수 있어요.'}
+            {mode !== 'hub' && otherCount !== result.transfers.length && (
               <button
                 type="button"
                 className="link"
@@ -368,11 +378,22 @@ export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) 
       <section className="section">
         <div className="field">
           <span className="field-label">
-            송금 방식{' '}
-            <span className="field-note">{mode === 'direct' ? '각자 결제한 사람에게' : '차수를 합쳐 송금 횟수 최소'}</span>
+            송금 방식 <span className="field-note">{MODE_NOTES[mode]}</span>
           </span>
           <Segmented label="송금 방식" value={mode} options={MODES} onChange={(next) => onChange(setTransferMode(meeting, next))} />
         </div>
+        {mode === 'hub' && (
+          <label className="field" htmlFor="hub-select">
+            <span className="field-label">총무 (돈을 모아서 나눠 줄 사람)</span>
+            <select id="hub-select" value={hub ?? ''} onChange={(e) => onChange(setHub(meeting, e.target.value))}>
+              {meeting.members.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="field">
           <span className="field-label">
             정산 단위 <span className="field-note">자투리는 결제한 사람이 떠안아요</span>

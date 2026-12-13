@@ -39,8 +39,8 @@ export interface FriendGroup {
   memberIds: MemberId[];
 }
 
-/** direct: 각자 그 차수 결제한 사람에게 / minimal: 차수를 합쳐 송금 횟수 최소 */
-export type TransferMode = 'direct' | 'minimal';
+/** direct: 각자 그 차수 결제한 사람에게 / minimal: 차수를 합쳐 송금 횟수 최소 / hub: 총무가 모아서 나눠 줌 */
+export type TransferMode = 'direct' | 'minimal' | 'hub';
 
 export interface Meeting {
   id: string;
@@ -55,6 +55,8 @@ export interface Meeting {
   unit: number;
   /** 송금 방식. 없으면 'direct' (각자 그 차수 결제한 사람에게) */
   transferMode?: TransferMode;
+  /** '총무가 모아서' 송금 방식의 총무. 없으면 선입금 총무 → 기억한 결제자 → 첫 멤버 */
+  hub?: MemberId;
   /** 마지막으로 고른 결제자. 새 차수는 이 사람이 낸 것으로 시작한다 */
   defaultPayer?: MemberId;
   /** 선입금(회비): 각자 총무(to)에게 미리 낸 돈 */

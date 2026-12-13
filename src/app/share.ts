@@ -33,6 +33,7 @@ export async function decodeMeeting(code: string): Promise<Meeting> {
     unit: data.unit ?? 1,
     ...(data.transferMode ? { transferMode: data.transferMode } : {}),
     ...(data.defaultPayer ? { defaultPayer: data.defaultPayer } : {}),
+    ...(data.hub ? { hub: data.hub } : {}),
     ...(data.prepay ? { prepay: data.prepay } : {}),
     ...(data.groups ? { groups: data.groups } : {}),
     updatedAt: data.updatedAt ?? 0,

@@ -56,11 +56,12 @@ export function updateMember(m: Meeting, id: MemberId, patch: { name?: string; p
 /** 멤버를 빼면 모든 차수의 참석자·메뉴·결제와 송금 기록에서도 빠진다 */
 export function removeMember(m: Meeting, id: MemberId): Meeting {
   const members = m.members.filter((f) => f.id !== id);
-  const { defaultPayer, prepay, groups, ...rest } = m;
+  const { defaultPayer, prepay, groups, hub, ...rest } = m;
   const nextPrepay = prepay && prepay.to !== id ? { ...prepay, amounts: omitKey(prepay.amounts, id) } : undefined;
   return touch({
     ...rest,
     ...(defaultPayer && defaultPayer !== id ? { defaultPayer } : {}),
+    ...(hub && hub !== id ? { hub } : {}),
     ...(nextPrepay ? { prepay: nextPrepay } : {}),
     ...(groups ? { groups: groups.map((g) => ({ ...g, memberIds: g.memberIds.filter((x) => x !== id) })) } : {}),
     members,
@@ -252,6 +253,9 @@ export function setAllEaters(r: MeetingRound, index: number, all: boolean): Meet
 // ── 송금 ──────────────────────────────────────────────
 
 export const setTransferMode = (m: Meeting, transferMode: TransferMode) => touch({ ...m, transferMode });
+
+/** '총무가 모아서' 방식의 총무 */
+export const setHub = (m: Meeting, hub: MemberId) => touch({ ...m, hub });
 
 export const markSent = (m: Meeting, t: Transfer) => touch({ ...m, repayments: [...m.repayments, t] });
 

@@ -142,3 +142,14 @@ export function directTransfers(
   // 받는 사람별로 모아 보이게
   return transfers.sort((x, y) => rank(x.to) - rank(y.to) || rank(x.from) - rank(y.from));
 }
+
+/**
+ * 총무를 거치는 송금: 낼 사람은 모두 총무에게, 받을 사람은 모두 총무에게서.
+ * 낼 사람 먼저, 그다음 받을 사람 (각각 멤버 순서)
+ */
+export function hubTransfers(balances: Readonly<Record<MemberId, Won>>, hub: MemberId, order: readonly MemberId[]): Transfer[] {
+  const people = order.filter((id) => id !== hub && (balances[id] ?? 0) !== 0);
+  const collect = people.filter((id) => balances[id]! < 0).map((id) => ({ from: id, to: hub, amount: -balances[id]! }));
+  const give = people.filter((id) => balances[id]! > 0).map((id) => ({ from: hub, to: id, amount: balances[id]! }));
+  return [...collect, ...give];
+}

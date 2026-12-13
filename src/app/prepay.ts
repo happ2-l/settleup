@@ -51,3 +51,9 @@ export function prepaidBy(m: Meeting, id: MemberId): { sent: Won; received: Won 
     received: transfers.filter((t) => t.to === id).reduce((s, t) => s + t.amount, 0),
   };
 }
+
+/** '총무가 모아서' 방식의 총무: 직접 고른 사람 → 선입금 총무 → 기억한 결제자 → 첫 멤버 */
+export function hubOf(m: Meeting): MemberId | undefined {
+  const known = (id: MemberId | undefined) => (id && m.members.some((f) => f.id === id) ? id : undefined);
+  return known(m.hub) ?? activePrepay(m)?.to ?? known(m.defaultPayer) ?? m.members[0]?.id;
+}

@@ -1,6 +1,6 @@
 import { SettleError } from './errors';
 import { splitRound } from './round';
-import { directTransfers, minimizeTransfers } from './transfers';
+import { directTransfers, hubTransfers, minimizeTransfers } from './transfers';
 import { indexMembers, isWon } from './validate';
 import type { Gathering, MemberId, MemberResult, SettleOptions, SettlementResult, Transfer } from './types';
 
@@ -51,14 +51,17 @@ export function settle(gathering: Gathering, options: SettleOptions = {}): Settl
     balances[m.memberId] = m.balance;
   }
 
+  const order = gathering.members.map((m) => m.id);
   const transfers =
     options.transfers === 'direct'
       ? directTransfers(
           rounds.map((r, i) => ({ shares: r.shares, payments: gathering.rounds[i]!.payments })),
           gathering.repayments ?? [],
-          gathering.members.map((m) => m.id),
+          order,
         )
-      : minimalWithTreasurer(summary, balances, options.treasurer);
+      : options.transfers === 'hub' && options.treasurer && summary.has(options.treasurer)
+        ? hubTransfers(balances, options.treasurer, order)
+        : minimalWithTreasurer(summary, balances, options.treasurer);
 
   return { rounds, members: [...summary.values()], transfers };
 }

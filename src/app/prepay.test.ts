@@ -162,3 +162,20 @@ describe('선입금만 내고 안 온 사람', () => {
     expect(transfers(m)).toEqual(['가람→라온 50000']);
   });
 });
+
+describe('총무가 모아서 나눠 주기', () => {
+  it('선입금 총무가 기본 총무, 다른 사람으로 바꿀 수 있다', async () => {
+    const { setTransferMode, setHub, choosePayer } = await import('./edit');
+    const { hubOf } = await import('./prepay');
+    let { m, id } = trip([200_000]);
+    m = addRound(m);
+    m = choosePayer(m, m.rounds.at(-1)!.id, id['나래']!);
+    m = updateRound(m, m.rounds.at(-1)!.id, (r) => setTotal(r, 40_000)); // 나래가 4만 결제, 1인 1만
+    m = setTransferMode(m, 'hub');
+    expect(hubOf(m)).toBe(id['가람']);
+    // 결제한 사람에게 방식이면 다온·라온 → 나래로 가던 돈이 가람을 거친다
+    expect(transfers(m)).toEqual(['다온→가람 10000', '라온→가람 10000', '가람→나래 30000']);
+    m = setHub(m, id['다온']!);
+    expect(transfers(m).every((t) => t.includes('다온'))).toBe(true);
+  });
+});

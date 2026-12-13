@@ -63,8 +63,9 @@ export interface SettleOptions {
    * 송금 목록을 만드는 방식. 기본 'minimal'
    * - minimal: 차수를 모두 합쳐 송금 횟수가 가장 적게. 결제자가 받을 돈이 다른 사람을 거쳐 갈 수 있음
    * - direct: 각자 그 차수 결제자에게. 같은 두 사람 사이에 오가는 돈만 상계
+   * - hub: 모두 총무(treasurer)에게 보내고, 총무가 받을 사람들에게 나눠 준다. 총무가 없으면 minimal
    */
-  transfers?: 'minimal' | 'direct';
+  transfers?: 'minimal' | 'direct' | 'hub';
   /**
    * 총무. minimal 방식에서도 차수에 하나도 안 낀 사람(부담 0, 결제 0)은 이 사람과만 주고받는다.
    * 선입금만 내고 안 온 사람은 총무가 바로 돌려주게 하려는 것 (direct 방식은 원래 그렇게 나온다)
