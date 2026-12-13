@@ -4,6 +4,7 @@ import { markSent, setTransferMode, unmarkSent, updateMember } from '../edit';
 import { dayGroups, isMultiDay, meetingDateLabel } from '../days';
 import { dateLabel, num, roundLabel, won } from '../format';
 import type { Meeting, TransferMode } from '../model';
+import { prepaySummary } from '../prepay';
 import { encodeMeeting, paymentText, shareLink, shareText } from '../share';
 import { Segmented } from './controls';
 import { Avatars } from './Avatars';
@@ -77,6 +78,7 @@ export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) 
   const { result } = computed;
   const total = result.rounds.reduce((sum, r) => sum + r.charged, 0);
   const multiDay = isMultiDay(meeting);
+  const prepay = prepaySummary(meeting, result);
   const mode = meeting.transferMode ?? 'direct';
   const other = compute({ ...meeting, transferMode: mode === 'direct' ? 'minimal' : 'direct' });
   const otherCount = other.ok ? other.result.transfers.length : result.transfers.length;
@@ -168,6 +170,34 @@ export function Receipt({ meeting, computed, onChange, onEdit, notify }: Props) 
             <dd>{num(total)}</dd>
           </div>
         </dl>
+
+        {prepay && (
+          <>
+            <h2 className="receipt-section">선입금</h2>
+            <dl className="receipt-lines">
+              <div className="receipt-line">
+                <dt>모은 돈 (총무 {name(prepay.to)})</dt>
+                <dd>{num(prepay.collected)}</dd>
+              </div>
+              <div className="receipt-line">
+                <dt>총무가 결제한 돈</dt>
+                <dd>{num(prepay.spent)}</dd>
+              </div>
+              <div className="receipt-line receipt-total">
+                <dt>{prepay.diff > 0 ? '남은 돈' : prepay.diff < 0 ? '모자란 돈' : '딱 맞아요'}</dt>
+                <dd>{num(Math.abs(prepay.diff))}</dd>
+              </div>
+            </dl>
+            <p className="receipt-mode">
+              {prepay.diff > 0
+                ? '남은 돈은 각자 쓴 만큼 빼고 돌려받아요.'
+                : prepay.diff < 0
+                  ? '모자란 돈은 각자 쓴 만큼 더 내요.'
+                  : '모은 돈과 쓴 돈이 같아요.'}{' '}
+              아래 보낼 돈에 이미 반영돼 있어요.
+            </p>
+          </>
+        )}
 
         <h2 className="receipt-section">보낼 돈</h2>
         {result.transfers.length === 0 && meeting.repayments.length === 0 && <p className="receipt-empty">보낼 돈이 없어요.</p>}

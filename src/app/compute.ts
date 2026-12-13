@@ -1,6 +1,7 @@
 import { SettleError, settle, type SettlementResult } from '../engine';
 import { roundLabel } from './format';
 import type { Meeting } from './model';
+import { prepayTransfers } from './prepay';
 
 export type Computed = { ok: true; result: SettlementResult } | { ok: false; error: SettleError };
 
@@ -17,7 +18,8 @@ export function compute(meeting: Meeting): Computed {
             name: roundLabel(r.name, i),
             ...(r.items ? { items: r.items.map((item) => (item.name?.trim() ? item : { ...item, name: '이름 없는 메뉴' })) } : {}),
           })),
-          repayments: meeting.repayments,
+          // 선입금은 '이미 보낸 송금'으로 친다
+          repayments: [...meeting.repayments, ...prepayTransfers(meeting)],
         },
         { unit: meeting.unit, transfers: meeting.transferMode ?? 'direct' },
       ),

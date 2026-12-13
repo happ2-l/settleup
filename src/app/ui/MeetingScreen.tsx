@@ -2,9 +2,12 @@ import { useState } from 'react';
 import { compute } from '../compute';
 import { addDays, dayGroups, isMultiDay, roundDate } from '../days';
 import {
+  addGroup,
   addMembers,
   addRound,
   choosePayer,
+  removeGroup,
+  updateGroup,
   removeMember,
   removeRound,
   setMeetingDate,
@@ -13,11 +16,13 @@ import {
   updateRound,
 } from '../edit';
 import { dateLabel, num, shortDateLabel } from '../format';
-import type { Friend, Meeting } from '../model';
+import type { Friend, FriendGroup, Meeting } from '../model';
 import { hasPay } from '../pay';
 import { ConfirmButton } from './controls';
 import { DayFilter } from './DayFilter';
 import { FriendSheet } from './FriendSheet';
+import { GroupSheet } from './GroupSheet';
+import { PrepaySection } from './PrepaySection';
 import { Receipt } from './Receipt';
 import { RoundCard } from './RoundCard';
 
@@ -98,6 +103,8 @@ export function MeetingScreen({ meeting, tab, onTab, onChange, onBack, onDelete,
 
             <Friends meeting={meeting} onChange={onChange} />
 
+            <PrepaySection meeting={meeting} onChange={onChange} />
+
             {globalError && <p className="notice notice-warn">{globalError}</p>}
 
             {multiDay && <DayFilter label="날짜별로 보기" groups={groups} value={activeDay} onChange={showDay} />}
@@ -120,6 +127,7 @@ export function MeetingScreen({ meeting, tab, onTab, onChange, onBack, onDelete,
                       index={index}
                       round={round}
                       members={meeting.members}
+                      groups={meeting.groups ?? []}
                       shares={computed.ok ? computed.result.rounds[index]?.shares : undefined}
                       error={roundError(round.id)}
                       date={multiDay ? roundDate(meeting, round) : undefined}
@@ -203,6 +211,9 @@ export function MeetingScreen({ meeting, tab, onTab, onChange, onBack, onDelete,
 function Friends({ meeting, onChange }: { meeting: Meeting; onChange: (m: Meeting) => void }) {
   const [draft, setDraft] = useState('');
   const [editing, setEditing] = useState<Friend | null>(null);
+  // 'new'면 새 그룹 만들기
+  const [editingGroup, setEditingGroup] = useState<FriendGroup | 'new' | null>(null);
+  const groups = meeting.groups ?? [];
 
   const add = () => {
     if (!draft.trim()) return;
@@ -227,6 +238,23 @@ function Friends({ meeting, onChange }: { meeting: Meeting; onChange: (m: Meetin
           ))}
         </ul>
       )}
+      {meeting.members.length > 1 && (
+        <ul className="chips chips-small group-chips" aria-label="그룹">
+          {groups.map((g) => (
+            <li key={g.id}>
+              <button type="button" className="chip chip-group" onClick={() => setEditingGroup(g)}>
+                {g.name}
+                <span className="chip-tag">{g.memberIds.length}명</span>
+              </button>
+            </li>
+          ))}
+          <li>
+            <button type="button" className="chip chip-out" onClick={() => setEditingGroup('new')}>
+              + 그룹 {groups.length === 0 && '(여럿을 한 번에 고르기)'}
+            </button>
+          </li>
+        </ul>
+      )}
       <form
         className="add-row"
         onSubmit={(e) => {
@@ -249,6 +277,25 @@ function Friends({ meeting, onChange }: { meeting: Meeting; onChange: (m: Meetin
           추가
         </button>
       </form>
+
+      {editingGroup && (
+        <GroupSheet
+          members={meeting.members}
+          {...(editingGroup === 'new'
+            ? {}
+            : {
+                group: groups.find((g) => g.id === editingGroup.id) ?? editingGroup,
+                onRemove: () => {
+                  onChange(removeGroup(meeting, editingGroup.id));
+                  setEditingGroup(null);
+                },
+              })}
+          onSave={(name, memberIds) =>
+            onChange(editingGroup === 'new' ? addGroup(meeting, name, memberIds) : updateGroup(meeting, editingGroup.id, { name, memberIds }))
+          }
+          onClose={() => setEditingGroup(null)}
+        />
+      )}
 
       {editing && (
         <FriendSheet

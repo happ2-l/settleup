@@ -460,6 +460,50 @@ input::placeholder {
   gap: 8px;
 }
 
+.group-chips {
+  gap: 6px;
+}
+
+.chip-group {
+  color: var(--ink);
+  background: var(--paper);
+  border-color: var(--accent);
+}
+
+.chip-group.is-all {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.chip-group.is-all .chip-tag {
+  color: var(--accent);
+}
+
+.chip-group.is-some {
+  background: var(--accent-soft);
+}
+
+.prepay {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.prepay-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr));
+  gap: 10px;
+}
+
+.prepay-off {
+  align-self: flex-end;
+  margin: -6px -10px -8px 0;
+}
+
 .chips-small .chip {
   min-height: 34px;
   padding: 4px 11px;

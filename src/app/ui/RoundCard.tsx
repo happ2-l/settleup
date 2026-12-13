@@ -10,6 +10,8 @@ import {
   setAlcohol,
   setAllAttending,
   setAllEaters,
+  setAttendanceMany,
+  setEatersMany,
   setDiscount,
   setDrinks,
   setFixed,
@@ -22,13 +24,14 @@ import {
   updateItem,
 } from '../edit';
 import { num, participantTags, roundLabel, WEIGHT_PRESETS, won } from '../format';
-import { ALCOHOL, type Friend, type MeetingRound } from '../model';
+import { ALCOHOL, type Friend, type FriendGroup, type MeetingRound } from '../model';
 import { ConfirmButton, MoneyInput, PeoplePicker, Segmented, Sheet } from './controls';
 
 interface Props {
   index: number;
   round: MeetingRound;
   members: Friend[];
+  groups: FriendGroup[];
   /** 계산이 됐으면 참석자별 부담액 */
   shares: Record<MemberId, Won> | undefined;
   error: string | undefined;
@@ -41,7 +44,7 @@ interface Props {
   onRemove: () => void;
 }
 
-export function RoundCard({ index, round, members, shares, error, date, onDate, onPayer, onChange, onRemove }: Props) {
+export function RoundCard({ index, round, members, groups, shares, error, date, onDate, onPayer, onChange, onRemove }: Props) {
   const [person, setPerson] = useState<MemberId | null>(null);
   const [showDiscount, setShowDiscount] = useState(!!round.discount);
   const id = (field: string) => `r-${round.id}-${field}`;
@@ -146,6 +149,8 @@ export function RoundCard({ index, round, members, shares, error, date, onDate, 
         isSelected={(memberId) => isAttending(round, memberId)}
         onToggle={(memberId) => onChange((r) => toggleAttendance(r, memberId, members))}
         onAll={(all) => onChange((r) => setAllAttending(r, all, members))}
+        groups={groups}
+        onMany={(ids, on) => onChange((r) => setAttendanceMany(r, ids, on, members))}
       />
 
       {round.participants.length > 0 && (
@@ -211,6 +216,8 @@ export function RoundCard({ index, round, members, shares, error, date, onDate, 
                   isSelected={(memberId) => !!item.shares && memberId in item.shares}
                   onToggle={(memberId) => onChange((r) => toggleEater(r, i, memberId))}
                   onAll={(all) => onChange((r) => setAllEaters(r, i, all))}
+                  groups={groups}
+                  onMany={(ids, on) => onChange((r) => setEatersMany(r, i, ids, on))}
                 />
               ) : (
                 <p className="hint">위 '누가 있었나요'에서 참석자를 먼저 골라 주세요.</p>

@@ -4,6 +4,7 @@ import { dateLabel, num, roundLabel } from './format';
 import type { Meeting } from './model';
 import { avatarColor, avatarText, visibleAvatars } from './avatar';
 import { accountCopyText, hasPay } from './pay';
+import { prepaySummary } from './prepay';
 
 // 단톡방에 올릴 영수증 이미지. 초록 바탕 위에 위아래가 톱니로 찢긴 감열지 한 장.
 // 화면 CSS를 캡처하지 않고 캔버스에 직접 그려서 어느 폰에서나 같은 모양이 나온다.
@@ -263,6 +264,22 @@ function layout(ctx: CanvasRenderingContext2D, meeting: Meeting, result: Settlem
   gap(26);
   double();
   gap(34);
+
+  // ── 선입금: 모은 돈, 총무가 쓴 돈, 남거나 모자란 돈
+  const prepay = prepaySummary(meeting, result);
+  if (prepay) {
+    section('선입금');
+    row(`모은 돈 (총무 ${name(prepay.to)})`, num(prepay.collected), { size: 30, height: 50 });
+    row('총무가 결제한 돈', num(prepay.spent), { size: 30, height: 50 });
+    row(prepay.diff > 0 ? '남은 돈 → 돌려받기' : prepay.diff < 0 ? '모자란 돈 → 더 내기' : '딱 맞아요', `${num(Math.abs(prepay.diff))}원`, {
+      size: 32,
+      height: 60,
+      strong: true,
+    });
+    gap(26);
+    double();
+    gap(34);
+  }
 
   // ── 보낼 돈
   section('보낼 돈');

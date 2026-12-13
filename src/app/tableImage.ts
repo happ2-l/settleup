@@ -3,6 +3,7 @@ import { avatarColor, avatarText } from './avatar';
 import { dayGroups, isMultiDay, meetingDateLabel, roundsOn } from './days';
 import { dateLabel, num, participantTags, shortDateLabel } from './format';
 import type { Meeting } from './model';
+import { activePrepay, prepaidBy } from './prepay';
 import { COLOR, MARGIN, PAD, TOOTH, fitText, font, loadFonts, paperPath, toPng, wrapText } from './receiptImage';
 
 // 따지고 싶은 사람을 위한 표 이미지: 사람 × 차수 부담액. 차수가 많으면 그림이 옆으로 넓어진다.
@@ -23,12 +24,15 @@ export interface TableModel {
     owed: string;
     paid: string;
     sent: string;
+    prepaid: string;
     balance: string;
     sign: -1 | 0 | 1;
   }[];
   owedTotal: string;
   paidTotal: string;
   hasSent: boolean;
+  /** 선입금 칸과 합계. 전체 보기이고 선입금이 있을 때만 */
+  prepaidTotal: string | null;
 }
 
 /** 그림과 상관없이 표에 들어갈 글자만 만든다. day를 주면 그날 차수만 */
@@ -38,6 +42,7 @@ export function tableModel(meeting: Meeting, result: SettlementResult, day: stri
   const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
   const multiDay = isMultiDay(meeting);
   const oneDay = multiDay ? day : null;
+  const prepay = oneDay ? undefined : activePrepay(meeting);
   const cols = roundsOn(meeting, oneDay);
   const owedOf = (id: string) => sum(cols.map(({ index }) => result.rounds[index]?.shares[id] ?? 0));
   const paidOf = (id: string) => sum(cols.map(({ round }) => round.payments[id] ?? 0));
@@ -63,7 +68,14 @@ export function tableModel(meeting: Meeting, result: SettlementResult, day: stri
         }),
         owed: num(owed),
         paid: paid ? num(paid) : '—',
-        sent: m.sent || m.received ? signed(m.sent - m.received) : '—',
+        sent: (() => {
+          // 보냈어요 도장만. 선입금은 따로 칸
+          const pre = prepaidBy(meeting, m.memberId);
+          const sent = m.sent - pre.sent;
+          const received = m.received - pre.received;
+          return sent || received ? signed(sent - received) : '—';
+        })(),
+        prepaid: prepay?.amounts[m.memberId] ? num(prepay.amounts[m.memberId]!) : '—',
         balance: signed(m.balance),
         sign: m.balance > 0 ? 1 : m.balance < 0 ? -1 : 0,
       };
@@ -71,6 +83,7 @@ export function tableModel(meeting: Meeting, result: SettlementResult, day: stri
     owedTotal: num(sum(result.members.map((m) => (oneDay ? owedOf(m.memberId) : m.owed)))),
     paidTotal: num(sum(result.members.map((m) => (oneDay ? paidOf(m.memberId) : m.paid)))),
     hasSent: !oneDay && meeting.repayments.length > 0,
+    prepaidTotal: prepay ? num(Object.values(prepay.amounts).reduce((a, b) => a + b, 0)) : null,
   };
 }
 
@@ -138,6 +151,7 @@ export async function renderTableImage(meeting: Meeting, result: SettlementResul
   const tail = [
     { label: oneDay ? '이 날 부담' : '부담', values: [...model.rows.map((r) => r.owed), model.owedTotal], strong: true },
     { label: oneDay ? '이 날 낸 돈' : '낸 돈', values: [...model.rows.map((r) => r.paid), model.paidTotal], strong: false },
+    ...(model.prepaidTotal !== null ? [{ label: '선입금', values: [...model.rows.map((r) => r.prepaid), model.prepaidTotal], strong: false }] : []),
     ...(model.hasSent ? [{ label: '이미 보냄', values: model.rows.map((r) => r.sent), strong: false }] : []),
     ...(oneDay ? [] : [{ label: '받을·보낼', values: model.rows.map((r) => r.balance), strong: true }]),
   ].map((c) => ({ ...c, width: sumCol(c.label, c.values) }));
@@ -269,6 +283,7 @@ export async function renderTableImage(meeting: Meeting, result: SettlementResul
     let k = 0;
     text(row.owed, right(n + k++), mid, F.strong, COLOR.ink, 'right');
     text(row.paid, right(n + k++), mid, F.amount, row.paid === '—' ? COLOR.line : COLOR.ink, 'right');
+    if (model.prepaidTotal !== null) text(row.prepaid, right(n + k++), mid, F.amount, row.prepaid === '—' ? COLOR.line : COLOR.ink, 'right');
     if (model.hasSent) text(row.sent, right(n + k++), mid, F.amount, row.sent === '—' ? COLOR.line : COLOR.ink, 'right');
     if (!oneDay) {
       const balanceColor = row.sign > 0 ? COLOR.plus : row.sign < 0 ? COLOR.minus : COLOR.ink;
@@ -285,6 +300,7 @@ export async function renderTableImage(meeting: Meeting, result: SettlementResul
   model.rounds.forEach((r, i) => text(r.total, right(i), mid, F.strong, COLOR.ink, 'right'));
   text(model.owedTotal, right(model.rounds.length), mid, F.strong, COLOR.ink, 'right');
   text(model.paidTotal, right(model.rounds.length + 1), mid, F.strong, COLOR.ink, 'right');
+  if (model.prepaidTotal !== null) text(model.prepaidTotal, right(model.rounds.length + 2), mid, F.strong, COLOR.ink, 'right');
   y += FOOT_ROW;
 
   // ── 꼬리말

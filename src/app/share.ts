@@ -2,6 +2,7 @@ import type { SettlementResult } from '../engine';
 import { won } from './format';
 import type { Meeting } from './model';
 import { migrateFriend, payMethods } from './pay';
+import { prepaySummary } from './prepay';
 
 // 공유 링크: 정산 내용을 통째로 URL에 담는다. 서버 없이 링크만으로 친구가 같은 화면을 본다.
 // 형식: 'z' + base64url(deflate(JSON)), 압축을 못 쓰는 브라우저면 'j' + base64url(JSON)
@@ -32,6 +33,8 @@ export async function decodeMeeting(code: string): Promise<Meeting> {
     unit: data.unit ?? 1,
     ...(data.transferMode ? { transferMode: data.transferMode } : {}),
     ...(data.defaultPayer ? { defaultPayer: data.defaultPayer } : {}),
+    ...(data.prepay ? { prepay: data.prepay } : {}),
+    ...(data.groups ? { groups: data.groups } : {}),
     updatedAt: data.updatedAt ?? 0,
   };
 }
@@ -45,6 +48,11 @@ export function shareText(meeting: Meeting, result: SettlementResult, link?: str
   const name = (id: string) => meeting.members.find((f) => f.id === id)?.name ?? id;
   const total = result.rounds.reduce((sum, r) => sum + r.charged, 0);
   const lines = [`[${meeting.title || '정산'}] 총 ${won(total)}`];
+  const prepay = prepaySummary(meeting, result);
+  if (prepay) {
+    const state = prepay.diff > 0 ? `${won(prepay.diff)} 남음` : prepay.diff < 0 ? `${won(-prepay.diff)} 모자람` : '딱 맞음';
+    lines.push(`선입금 ${won(prepay.collected)} (총무 ${name(prepay.to)}) · ${state}`);
+  }
   if (result.transfers.length === 0) {
     lines.push('보낼 돈 없이 정산 끝!');
   } else {

@@ -1,5 +1,5 @@
 import type { Item, MemberId, Participant, Transfer } from '../engine';
-import { ALCOHOL, shortId, type Friend, type Meeting, type MeetingRound, type PayInfo, type TransferMode } from './model';
+import { ALCOHOL, shortId, type Friend, type FriendGroup, type Meeting, type MeetingRound, type PayInfo, type TransferMode } from './model';
 import { isMultiDay, roundDate, sortRoundsByDate } from './days';
 import { cleanPay } from './pay';
 
@@ -56,10 +56,13 @@ export function updateMember(m: Meeting, id: MemberId, patch: { name?: string; p
 /** 멤버를 빼면 모든 차수의 참석자·메뉴·결제와 송금 기록에서도 빠진다 */
 export function removeMember(m: Meeting, id: MemberId): Meeting {
   const members = m.members.filter((f) => f.id !== id);
-  const { defaultPayer, ...rest } = m;
+  const { defaultPayer, prepay, groups, ...rest } = m;
+  const nextPrepay = prepay && prepay.to !== id ? { ...prepay, amounts: omitKey(prepay.amounts, id) } : undefined;
   return touch({
     ...rest,
     ...(defaultPayer && defaultPayer !== id ? { defaultPayer } : {}),
+    ...(nextPrepay ? { prepay: nextPrepay } : {}),
+    ...(groups ? { groups: groups.map((g) => ({ ...g, memberIds: g.memberIds.filter((x) => x !== id) })) } : {}),
     members,
     rounds: m.rounds.map((r) => {
       const next = withoutParticipant(r, id);
@@ -254,3 +257,78 @@ export const markSent = (m: Meeting, t: Transfer) => touch({ ...m, repayments: [
 
 export const unmarkSent = (m: Meeting, index: number) =>
   touch({ ...m, repayments: m.repayments.filter((_, i) => i !== index) });
+
+// ── 선입금 ────────────────────────────────────────────
+
+/** 선입금 켜기(총무는 기억한 결제자나 첫 멤버) / 끄기 */
+export function setPrepayOn(m: Meeting, on: boolean): Meeting {
+  if (!on) return touch(omit(m, 'prepay'));
+  if (m.prepay) return m;
+  const to = m.members.some((f) => f.id === m.defaultPayer) ? m.defaultPayer! : m.members[0]?.id;
+  return to ? touch({ ...m, prepay: { to, amounts: {} } }) : m;
+}
+
+export function setPrepayTo(m: Meeting, to: MemberId): Meeting {
+  return m.prepay ? touch({ ...m, prepay: { ...m.prepay, to } }) : m;
+}
+
+/** 모두 같은 금액 */
+export function setPrepayAll(m: Meeting, amount: number): Meeting {
+  if (!m.prepay) return m;
+  const amounts = amount > 0 ? Object.fromEntries(m.members.map((f) => [f.id, amount])) : {};
+  return touch({ ...m, prepay: { ...m.prepay, amounts } });
+}
+
+export function setPrepayAmount(m: Meeting, id: MemberId, amount: number): Meeting {
+  if (!m.prepay) return m;
+  const amounts = amount > 0 ? { ...m.prepay.amounts, [id]: amount } : omitKey(m.prepay.amounts, id);
+  return touch({ ...m, prepay: { ...m.prepay, amounts } });
+}
+
+// ── 그룹 ──────────────────────────────────────────────
+
+export function addGroup(m: Meeting, name: string, memberIds: MemberId[]): Meeting {
+  const group: FriendGroup = { id: shortId(), name: name.trim() || `그룹 ${(m.groups?.length ?? 0) + 1}`, memberIds };
+  return touch({ ...m, groups: [...(m.groups ?? []), group] });
+}
+
+export function updateGroup(m: Meeting, id: string, patch: { name?: string; memberIds?: MemberId[] }): Meeting {
+  return touch({
+    ...m,
+    groups: (m.groups ?? []).map((g) =>
+      g.id === id
+        ? { ...g, ...(patch.name?.trim() ? { name: patch.name.trim() } : {}), ...(patch.memberIds ? { memberIds: patch.memberIds } : {}) }
+        : g,
+    ),
+  });
+}
+
+export function removeGroup(m: Meeting, id: string): Meeting {
+  const groups = (m.groups ?? []).filter((g) => g.id !== id);
+  return touch(groups.length ? { ...m, groups } : omit(m, 'groups'));
+}
+
+/** 여러 명을 한꺼번에 참석/불참으로. 참석자 순서는 멤버 순서 */
+export function setAttendanceMany(r: MeetingRound, ids: readonly MemberId[], attending: boolean, order: readonly Friend[]): MeetingRound {
+  let next = r;
+  for (const id of ids) {
+    if (isAttending(next, id) !== attending) next = toggleAttendance(next, id, order);
+  }
+  return next;
+}
+
+/** 여러 명을 한꺼번에 '먹은 사람'으로 넣거나 뺀다. 참석자만 */
+export function setEatersMany(r: MeetingRound, index: number, ids: readonly MemberId[], ate: boolean): MeetingRound {
+  return {
+    ...r,
+    items: (r.items ?? []).map((item, i) => {
+      if (i !== index) return item;
+      let shares = item.shares ?? {};
+      for (const id of ids) {
+        if (!isAttending(r, id)) continue;
+        shares = ate ? { ...shares, [id]: shares[id] ?? 1 } : omitKey(shares, id);
+      }
+      return { ...item, shares };
+    }),
+  };
+}

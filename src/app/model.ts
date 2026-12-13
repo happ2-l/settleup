@@ -26,6 +26,19 @@ export interface MeetingRound extends Round {
   date?: string;
 }
 
+export interface Prepay {
+  /** 돈을 모은 사람(총무) */
+  to: MemberId;
+  /** 사람별로 미리 낸 금액 */
+  amounts: Record<MemberId, number>;
+}
+
+export interface FriendGroup {
+  id: string;
+  name: string;
+  memberIds: MemberId[];
+}
+
 /** direct: 각자 그 차수 결제한 사람에게 / minimal: 차수를 합쳐 송금 횟수 최소 */
 export type TransferMode = 'direct' | 'minimal';
 
@@ -44,6 +57,10 @@ export interface Meeting {
   transferMode?: TransferMode;
   /** 마지막으로 고른 결제자. 새 차수는 이 사람이 낸 것으로 시작한다 */
   defaultPayer?: MemberId;
+  /** 선입금(회비): 각자 총무(to)에게 미리 낸 돈 */
+  prepay?: Prepay;
+  /** 친구 그룹. 참석자·먹은 사람을 한꺼번에 고를 때 쓴다 */
+  groups?: FriendGroup[];
   updatedAt: number;
   /** 처음 열었을 때 보여주는 예시 */
   sample?: boolean;

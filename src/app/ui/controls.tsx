@@ -117,10 +117,13 @@ interface PeoplePickerProps {
   onToggle: (id: string) => void;
   onAll: (selected: boolean) => void;
   small?: boolean;
+  /** 그룹 칩: 누르면 그룹 사람을 한꺼번에 넣고, 다 들어가 있으면 한꺼번에 뺀다 */
+  groups?: { id: string; name: string; memberIds: string[] }[];
+  onMany?: (ids: string[], selected: boolean) => void;
 }
 
 /** 이름을 누를 때마다 넣었다 뺐다. 전원 / 모두 빼기 버튼 포함 */
-export function PeoplePicker({ label, people, isSelected, onToggle, onAll, small }: PeoplePickerProps) {
+export function PeoplePicker({ label, people, isSelected, onToggle, onAll, small, groups, onMany }: PeoplePickerProps) {
   const count = people.filter((p) => isSelected(p.id)).length;
 
   return (
@@ -141,6 +144,32 @@ export function PeoplePicker({ label, people, isSelected, onToggle, onAll, small
           </button>
         </span>
       </div>
+      {onMany && groups && groups.length > 0 && (
+        <ul className="chips chips-small group-chips" aria-label={`${label} 그룹으로`}>
+          {groups.map((g) => {
+            // 이 목록에 있는 사람만 (먹은 사람 고르기에서는 참석자만)
+            const ids = g.memberIds.filter((id) => people.some((p) => p.id === id));
+            if (ids.length === 0) return null;
+            const count = ids.filter(isSelected).length;
+            const state = count === ids.length ? 'all' : count > 0 ? 'some' : 'none';
+            return (
+              <li key={g.id}>
+                <button
+                  type="button"
+                  className={`chip chip-group is-${state}`}
+                  aria-pressed={state === 'all' ? true : state === 'some' ? 'mixed' : false}
+                  onClick={() => onMany(ids, state !== 'all')}
+                >
+                  {g.name}
+                  <span className="chip-tag">
+                    {count}/{ids.length}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <ul className={`chips ${small ? 'chips-small' : ''}`}>
         {people.map((p) => {
           const selected = isSelected(p.id);

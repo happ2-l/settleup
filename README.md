@@ -30,6 +30,7 @@ npm run build       # dist/에 정적 파일 생성
 | `src/app/tableImage.ts` | 공유용 표 이미지 (사람 × 차수) |
 | `src/app/avatar.ts` | 참석자 동그라미 글자·색 |
 | `src/app/days.ts` | 며칠짜리 정산: 차수 날짜, 날짜별 묶기 |
+| `src/app/prepay.ts` | 선입금(회비): 총무에게 미리 낸 돈 → '이미 보낸 송금'으로 계산 |
 | `src/app/storage.ts` | 폰 브라우저에 저장 (localStorage) |
 | `src/app/ui` | 화면 (React) |
 
